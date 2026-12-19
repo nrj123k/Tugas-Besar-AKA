@@ -1,0 +1,13 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Jalankan Server TUBES AKA",
+      "type": "go",
+      "request": "launch",
+      "mode": "auto",
+      "program": "${workspaceFolder}/TUBES AKA.go",
+      "cwd": "${workspaceFolder}"
+    }
+  ]
+}

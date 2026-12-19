@@ -1,0 +1,14 @@
+# Poster & file presentasi (tidak dimasukkan ke Git)
+poster*
+*poster*.png
+*poster*.jpg
+*poster*.jpeg
+*poster*.pdf
+*poster*.html
+
+# Binary & file sementara Go / Windows
+*.exe
+*.tmp
+*.out
+.DS_Store
+Thumbs.db

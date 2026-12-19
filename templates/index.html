@@ -1,0 +1,1362 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Propagasi Fraud — Perkalian Matriks Iteratif vs Strassen</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --paper: #f5f3ee;
+      --paper-2: #ebe7dd;
+      --card: #fbfaf7;
+      --ink: #17191e;
+      --ink-2: #3c3f47;
+      --mute: #767983;
+      --rule: #d5d0c3;
+      --rule-strong: #17191e;
+      --iter: #24489c;
+      --str: #b0441e;
+      --ok: #2f6b3a;
+      --warn: #8a5a00;
+      --err: #a1261b;
+      --serif: "Source Serif 4", "Iowan Old Style", Georgia, serif;
+      --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+      --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 15px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: inherit; }
+    :focus-visible { outline: 2px solid var(--iter); outline-offset: 2px; }
+
+    .wrap {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 0 28px;
+    }
+
+    /* ---------- Top bar ---------- */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--paper);
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .topbar .wrap {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      height: 48px;
+      font-size: 13px;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+    }
+
+    .mark {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      letter-spacing: 0.02em;
+      text-decoration: none;
+      font-weight: 500;
+    }
+
+    .topnav {
+      display: flex;
+      gap: 18px;
+    }
+
+    .topnav a {
+      text-decoration: none;
+      color: var(--mute);
+      transition: color 0.15s;
+    }
+
+    .topnav a:hover { color: var(--ink); }
+
+    .conn {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--mute);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .conn i {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--mute);
+      display: inline-block;
+    }
+
+    .conn.ok i { background: var(--ok); }
+    .conn.warn i { background: var(--warn); }
+    .conn.err i { background: var(--err); }
+
+    @media (max-width: 760px) {
+      .topnav { display: none; }
+    }
+
+    /* ---------- Masthead ---------- */
+    .masthead {
+      padding: 44px 0 30px;
+      border-bottom: 2px solid var(--rule-strong);
+      display: grid;
+      grid-template-columns: 1fr 300px;
+      gap: 48px;
+      align-items: end;
+    }
+
+    @media (max-width: 900px) {
+      .masthead { grid-template-columns: 1fr; gap: 24px; }
+    }
+
+    .kicker {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--mute);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 14px;
+    }
+
+    h1 {
+      font-family: var(--serif);
+      font-weight: 600;
+      font-size: clamp(30px, 4vw, 44px);
+      line-height: 1.08;
+      letter-spacing: -0.015em;
+      margin: 0 0 16px;
+      max-width: 15ch;
+    }
+
+    .deck {
+      margin: 0;
+      color: var(--ink-2);
+      font-size: 16px;
+      max-width: 60ch;
+    }
+
+    .meta {
+      margin: 0;
+      font-size: 13px;
+      border-top: 1px solid var(--rule);
+    }
+
+    .meta div {
+      display: grid;
+      grid-template-columns: 96px 1fr;
+      gap: 12px;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .meta dt { color: var(--mute); }
+    .meta dd { margin: 0; }
+
+    /* ---------- Layout ---------- */
+    .layout {
+      display: grid;
+      grid-template-columns: 290px 1fr;
+      gap: 48px;
+      padding: 34px 0 80px;
+    }
+
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; gap: 28px; }
+    }
+
+    .side {
+      position: sticky;
+      top: 72px;
+      align-self: start;
+    }
+
+    @media (max-width: 900px) {
+      .side { position: static; }
+    }
+
+    .sec-head {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      margin: 0 0 16px;
+    }
+
+    .sec-num {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--mute);
+    }
+
+    h2 {
+      font-family: var(--serif);
+      font-weight: 600;
+      font-size: 22px;
+      letter-spacing: -0.01em;
+      margin: 0;
+    }
+
+    .sec-note {
+      margin-left: auto;
+      font-size: 12.5px;
+      color: var(--mute);
+    }
+
+    section.block {
+      padding-bottom: 36px;
+      margin-bottom: 36px;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    section.block:last-child { border-bottom: none; }
+
+    /* ---------- Controls ---------- */
+    .field { margin-bottom: 22px; }
+
+    .label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-2);
+      margin-bottom: 8px;
+    }
+
+    .options {
+      border: 1px solid var(--rule);
+      background: var(--card);
+    }
+
+    .opt {
+      display: grid;
+      grid-template-columns: 16px 1fr;
+      gap: 10px;
+      padding: 11px 12px;
+      cursor: pointer;
+      border-bottom: 1px solid var(--rule);
+      border-left: 3px solid transparent;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .opt:last-child { border-bottom: none; }
+    .opt:hover { background: var(--paper-2); }
+    .opt:has(input:checked) { border-left-color: var(--ink); background: #fff; }
+
+    .opt input {
+      margin: 3px 0 0;
+      accent-color: var(--ink);
+    }
+
+    .opt b {
+      display: block;
+      font-weight: 600;
+      font-size: 14px;
+    }
+
+    .opt small {
+      display: block;
+      color: var(--mute);
+      font-family: var(--mono);
+      font-size: 11.5px;
+      margin-top: 1px;
+    }
+
+    input[type="text"],
+    input[type="number"] {
+      width: 100%;
+      font-family: var(--mono);
+      font-size: 14px;
+      padding: 9px 11px;
+      color: var(--ink);
+      background: var(--card);
+      border: 1px solid var(--rule);
+      border-radius: 0;
+      transition: border-color 0.15s;
+    }
+
+    input[type="text"]:focus,
+    input[type="number"]:focus {
+      outline: none;
+      border-color: var(--ink);
+    }
+
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 14px;
+      margin-top: 8px;
+      font-size: 12.5px;
+    }
+
+    .presets button {
+      background: none;
+      border: none;
+      padding: 0;
+      font: inherit;
+      color: var(--mute);
+      cursor: pointer;
+      text-decoration: underline;
+      text-decoration-color: var(--rule);
+      text-underline-offset: 3px;
+    }
+
+    .presets button:hover {
+      color: var(--ink);
+      text-decoration-color: var(--ink);
+    }
+
+    .help {
+      font-size: 12px;
+      color: var(--mute);
+      margin: 8px 0 0;
+    }
+
+    .btn {
+      width: 100%;
+      font-family: var(--sans);
+      font-size: 14px;
+      font-weight: 600;
+      padding: 11px 14px;
+      border-radius: 2px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      transition: background 0.15s, transform 0.08s;
+    }
+
+    .btn:active:not(:disabled) { transform: translateY(1px); }
+    .btn:disabled { opacity: 0.55; cursor: progress; }
+
+    .btn-dark {
+      background: var(--ink);
+      color: var(--paper);
+      border: 1px solid var(--ink);
+    }
+
+    .btn-dark:hover:not(:disabled) { background: #000; }
+
+    .btn-line {
+      background: transparent;
+      color: var(--ink);
+      border: 1px solid var(--ink);
+    }
+
+    .btn-line:hover:not(:disabled) { background: var(--paper-2); }
+
+    .btn .kbd {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 400;
+      opacity: 0.7;
+    }
+
+    .btn-text {
+      background: none;
+      border: none;
+      padding: 0;
+      margin-top: 14px;
+      font: inherit;
+      font-size: 12.5px;
+      color: var(--warn);
+      cursor: pointer;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .divider {
+      border: none;
+      border-top: 1px solid var(--rule);
+      margin: 26px 0;
+    }
+
+    /* ---------- Notice line ---------- */
+    .notice {
+      display: none;
+      font-size: 13.5px;
+      padding: 10px 0 10px 14px;
+      margin-bottom: 28px;
+      border-left: 3px solid var(--mute);
+      color: var(--ink-2);
+    }
+
+    .notice.show { display: block; }
+    .notice.ok { border-color: var(--ok); }
+    .notice.todo { border-color: var(--warn); }
+    .notice.error { border-color: var(--err); color: var(--err); }
+
+    /* ---------- Readout ---------- */
+    .readout {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border-top: 1px solid var(--rule);
+      border-bottom: 1px solid var(--rule);
+      margin-bottom: 40px;
+    }
+
+    .readout > div {
+      padding: 14px 16px 14px 0;
+    }
+
+    .readout > div + div {
+      padding-left: 16px;
+      border-left: 1px solid var(--rule);
+    }
+
+    .readout span {
+      display: block;
+      font-size: 12px;
+      color: var(--mute);
+      margin-bottom: 4px;
+    }
+
+    .readout strong {
+      font-family: var(--mono);
+      font-weight: 500;
+      font-size: 20px;
+      letter-spacing: -0.01em;
+    }
+
+    @media (max-width: 700px) {
+      .readout { grid-template-columns: 1fr 1fr; }
+      .readout > div:nth-child(3) { padding-left: 0; border-left: none; border-top: 1px solid var(--rule); }
+      .readout > div:nth-child(4) { border-top: 1px solid var(--rule); }
+    }
+
+    /* ---------- Chart ---------- */
+    .chart-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 14px;
+      font-size: 13px;
+    }
+
+    .legend {
+      display: flex;
+      gap: 18px;
+      color: var(--ink-2);
+    }
+
+    .legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .swatch {
+      width: 18px;
+      height: 2px;
+      display: inline-block;
+    }
+
+    .tabs {
+      display: inline-flex;
+      gap: 16px;
+    }
+
+    .tabs button {
+      background: none;
+      border: none;
+      padding: 2px 0;
+      font: inherit;
+      color: var(--mute);
+      cursor: pointer;
+      border-bottom: 1.5px solid transparent;
+    }
+
+    .tabs button.active {
+      color: var(--ink);
+      border-bottom-color: var(--ink);
+    }
+
+    .check {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--mute);
+      cursor: pointer;
+    }
+
+    .check input { accent-color: var(--ink); }
+
+    .chart-box {
+      position: relative;
+      height: 340px;
+      background: var(--card);
+      border: 1px solid var(--rule);
+      padding: 14px 14px 8px;
+    }
+
+    .chart-empty {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      font-size: 14px;
+      color: var(--mute);
+      pointer-events: none;
+    }
+
+    .figcap {
+      font-size: 12.5px;
+      color: var(--mute);
+      margin: 10px 0 0;
+    }
+
+    .figcap b { color: var(--ink-2); font-weight: 600; }
+
+    /* ---------- Table (booktabs style) ---------- */
+    .table-scroll { overflow-x: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+
+    thead th {
+      text-align: right;
+      font-weight: 600;
+      font-size: 12.5px;
+      color: var(--ink-2);
+      padding: 10px 12px;
+      border-top: 2px solid var(--rule-strong);
+      border-bottom: 1px solid var(--rule-strong);
+      white-space: nowrap;
+    }
+
+    tbody td {
+      text-align: right;
+      padding: 9px 12px;
+      font-family: var(--mono);
+      font-size: 13.5px;
+      border-bottom: 1px solid var(--rule);
+      white-space: nowrap;
+    }
+
+    thead th:first-child,
+    tbody td:first-child { text-align: left; padding-left: 0; }
+
+    tbody tr:last-child td { border-bottom: 2px solid var(--rule-strong); }
+    tbody tr:hover td { background: var(--paper-2); }
+
+    td.c-iter { color: var(--iter); }
+    td.c-str { color: var(--str); }
+    td.empty {
+      text-align: center !important;
+      font-family: var(--sans);
+      color: var(--mute);
+      padding: 26px 0;
+    }
+
+    .ratio-cell {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      justify-content: flex-end;
+    }
+
+    .ratio-bar {
+      display: inline-block;
+      height: 6px;
+      background: var(--str);
+      opacity: 0.35;
+    }
+
+    .st {
+      font-family: var(--sans);
+      font-size: 12.5px;
+    }
+
+    .st.ok { color: var(--ok); }
+    .st.todo { color: var(--warn); }
+    .st.err { color: var(--err); }
+
+    /* ---------- Matrix heatmap ---------- */
+    .matrix-meta {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      color: var(--ink-2);
+      margin: 0 0 14px;
+    }
+
+    .matrix-wrap {
+      display: inline-block;
+      position: relative;
+      padding: 6px 12px;
+      max-width: 100%;
+      overflow-x: auto;
+    }
+
+    .matrix-wrap::before,
+    .matrix-wrap::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 8px;
+      border: 1.5px solid var(--ink);
+    }
+
+    .matrix-wrap::before { left: 0; border-right: none; }
+    .matrix-wrap::after { right: 0; border-left: none; }
+
+    .matrix-grid {
+      display: grid;
+      gap: 2px;
+    }
+
+    .matrix-grid div {
+      font-family: var(--mono);
+      font-size: 12px;
+      min-width: 54px;
+      padding: 6px 6px;
+      text-align: right;
+    }
+
+    .matrix-note {
+      font-size: 13px;
+      color: var(--mute);
+    }
+
+    .scale {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--mute);
+      margin-top: 12px;
+    }
+
+    .scale-bar {
+      width: 120px;
+      height: 8px;
+      background: linear-gradient(90deg, rgba(176, 68, 30, 0.04), rgba(176, 68, 30, 0.85));
+      border: 1px solid var(--rule);
+    }
+
+    /* ---------- Notes ---------- */
+    .notes {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 36px;
+    }
+
+    @media (max-width: 760px) {
+      .notes { grid-template-columns: 1fr; }
+    }
+
+    .notes h3 {
+      font-family: var(--serif);
+      font-size: 17px;
+      font-weight: 600;
+      margin: 0 0 8px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .notes p {
+      margin: 0 0 12px;
+      color: var(--ink-2);
+      font-size: 14px;
+    }
+
+    .eq {
+      font-family: var(--mono);
+      font-size: 13px;
+      background: var(--card);
+      border: 1px solid var(--rule);
+      padding: 10px 12px;
+      line-height: 1.7;
+    }
+
+    code {
+      font-family: var(--mono);
+      font-size: 0.9em;
+    }
+
+    footer {
+      border-top: 1px solid var(--rule);
+      padding: 18px 0 40px;
+      font-size: 12.5px;
+      color: var(--mute);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .spin {
+      width: 13px;
+      height: 13px;
+      border: 1.5px solid currentColor;
+      border-right-color: transparent;
+      border-radius: 50%;
+      display: inline-block;
+      animation: rot 0.7s linear infinite;
+    }
+
+    @keyframes rot { to { transform: rotate(360deg); } }
+
+    @media (prefers-reduced-motion: reduce) {
+      * { animation: none !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap">
+      <div class="topbar-left">
+        <a class="mark" href="#top">tubes-aka / matriks</a>
+        <nav class="topnav" aria-label="Navigasi bagian">
+          <a href="#grafik">Grafik</a>
+          <a href="#tabel">Tabel</a>
+          <a href="#matriks">Matriks C</a>
+          <a href="#catatan">Catatan</a>
+        </nav>
+      </div>
+      <div class="conn" id="conn"><i></i><span id="connText">memeriksa server…</span></div>
+    </div>
+  </header>
+
+  <div class="wrap" id="top">
+    <div class="masthead">
+      <div>
+        <div class="kicker">Tugas Besar AKA &middot; 2026/2027</div>
+        <h1>Propagasi skor fraud lewat perkalian matriks</h1>
+        <p class="deck">
+          Dua matriks bobot risiko transaksi dikalikan (<code>C = A × B</code>) untuk melihat seberapa jauh kecurigaan
+          merambat antar transaksi. Halaman ini mengukur berapa lama algoritma iteratif dan Strassen menyelesaikannya
+          pada ukuran <code>n</code> yang berbeda.
+        </p>
+      </div>
+      <dl class="meta">
+        <div><dt>Dataset</dt><dd>Credit Card Fraud Detection (Kaggle)</dd></div>
+        <div><dt>Iteratif</dt><dd><code>O(n³)</code> &mdash; tiga loop bersarang</dd></div>
+        <div><dt>Strassen</dt><dd><code>O(n^2.807)</code> &mdash; 7 subperkalian</dd></div>
+        <div><dt>Backend</dt><dd><code>TUBES AKA.go</code></dd></div>
+      </dl>
+    </div>
+
+    <div class="layout">
+      <!-- ============ Parameter ============ -->
+      <aside class="side" aria-label="Parameter pengujian">
+        <div class="sec-head">
+          <span class="sec-num">§1</span>
+          <h2>Parameter</h2>
+        </div>
+
+        <div class="field">
+          <span class="label">Algoritma</span>
+          <div class="options" role="radiogroup">
+            <label class="opt">
+              <input type="radio" name="algorithm" value="both" checked />
+              <span><b>Bandingkan keduanya</b><small>iteratif + strassen</small></span>
+            </label>
+            <label class="opt">
+              <input type="radio" name="algorithm" value="iterative" />
+              <span><b>Iteratif</b><small>multiplyIterative()</small></span>
+            </label>
+            <label class="opt">
+              <input type="radio" name="algorithm" value="recursive" />
+              <span><b>Strassen rekursif</b><small>RecursiveStrassen()</small></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="label" for="sizesInput">Ukuran input n</label>
+          <input id="sizesInput" type="text" value="2, 4, 8, 16, 32, 64" spellcheck="false" />
+          <div class="presets">
+            <button type="button" onclick="setSizes('2, 4, 8, 16, 32')">2–32</button>
+            <button type="button" onclick="setSizes('2, 4, 8, 16, 32, 64')">2–64</button>
+            <button type="button" onclick="setSizes('4, 8, 16, 32, 64, 128')">4–128</button>
+            <button type="button" onclick="setSizes('10, 20, 40, 80, 120')">bukan 2ᵏ</button>
+          </div>
+          <p class="help">Pisahkan dengan koma. Maksimal 512.</p>
+        </div>
+
+        <button id="btnBenchmark" class="btn btn-dark" onclick="runBenchmark()">
+          <span>Jalankan benchmark</span><span class="kbd">Ctrl ↵</span>
+        </button>
+
+        <hr class="divider" />
+
+        <div class="field">
+          <label class="label" for="singleSizeInput">Hitung satu matriks</label>
+          <input id="singleSizeInput" type="number" min="1" max="512" value="6" />
+          <p class="help">Hasil C ditampilkan sebagai peta panas (sampai 12×12).</p>
+        </div>
+
+        <button id="btnSingle" class="btn btn-line" onclick="runSingleDetect()">
+          <span>Hitung C = A × B</span><span class="kbd">→</span>
+        </button>
+
+        <!-- TODO FRONTEND (sengaja dibiarkan untuk dilengkapi mahasiswa) -->
+        <button type="button" class="btn-text" onclick="exportToCSVTodo()">Ekspor tabel ke CSV (belum dibuat)</button>
+      </aside>
+
+      <!-- ============ Hasil ============ -->
+      <main>
+        <div id="statusBanner" class="notice" role="status" aria-live="polite"></div>
+
+        <div class="readout">
+          <div><span>Ukuran terakhir</span><strong id="statSize">—</strong></div>
+          <div><span>Skor risiko maks.</span><strong id="statRisk">—</strong></div>
+          <div><span>Lebih cepat</span><strong id="statFastest">—</strong></div>
+          <div><span>Selisih di n terbesar</span><strong id="statGap">—</strong></div>
+        </div>
+
+        <section class="block" id="grafik">
+          <div class="sec-head">
+            <span class="sec-num">§2</span>
+            <h2>Running time</h2>
+            <span class="sec-note">milidetik per eksekusi</span>
+          </div>
+
+          <div class="chart-bar">
+            <div class="legend">
+              <span><i class="swatch" style="background: var(--iter);"></i>Iteratif</span>
+              <span><i class="swatch" style="background: var(--str);"></i>Strassen</span>
+            </div>
+            <div style="display: flex; gap: 22px; align-items: center; flex-wrap: wrap;">
+              <label class="check">
+                <input type="checkbox" id="toggleTheoryCurve" onchange="rerenderLastChart()" />
+                kurva teoritis
+              </label>
+              <div class="tabs" role="group" aria-label="Skala sumbu Y">
+                <button type="button" id="btnScaleLinear" class="active" onclick="setChartScale('linear')">linear</button>
+                <button type="button" id="btnScaleLog" onclick="setChartScale('logarithmic')">log</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="chart-box">
+            <canvas id="runtimeChart"></canvas>
+            <div class="chart-empty" id="chartOverlay">
+              <span id="chartOverlayText">Belum ada data. Jalankan benchmark dari panel kiri.</span>
+            </div>
+          </div>
+          <p class="figcap">
+            <b>Gambar 1.</b> Waktu eksekusi terhadap ukuran matriks. Gunakan skala log bila garis iteratif
+            terlalu rapat dengan sumbu X.
+          </p>
+        </section>
+
+        <section class="block" id="tabel">
+          <div class="sec-head">
+            <span class="sec-num">§3</span>
+            <h2>Hasil pengukuran</h2>
+          </div>
+
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>n × n</th>
+                  <th>Iteratif (ms)</th>
+                  <th>Strassen (ms)</th>
+                  <th>Strassen ÷ Iteratif</th>
+                  <th>Skor maks.</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="resultTableBody">
+                <tr><td colspan="6" class="empty">Tabel akan terisi setelah benchmark dijalankan.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="block" id="matriks">
+          <div class="sec-head">
+            <span class="sec-num">§4</span>
+            <h2>Matriks hasil C</h2>
+          </div>
+          <div id="singleResultCard">
+            <p class="matrix-note" id="singleSummary">
+              Pilih ukuran di panel kiri lalu tekan <em>Hitung C = A × B</em>. Sel yang lebih pekat berarti
+              skor propagasi risikonya lebih tinggi.
+            </p>
+            <div id="matrixPreview"></div>
+          </div>
+        </section>
+
+        <section class="block" id="catatan">
+          <div class="sec-head">
+            <span class="sec-num">§5</span>
+            <h2>Catatan kompleksitas</h2>
+          </div>
+          <div class="notes">
+            <div>
+              <h3><i class="swatch" style="background: var(--iter); height: 3px;"></i>Iteratif</h3>
+              <p>Setiap elemen <code>C[i][j]</code> dihitung dengan menjumlahkan <code>n</code> perkalian.
+                Ada <code>n²</code> elemen, jadi totalnya <code>n³</code> operasi dasar.</p>
+              <div class="eq">T(n) = Σᵢ Σⱼ Σₖ c = c·n³<br/>⇒ Θ(n³)</div>
+            </div>
+            <div>
+              <h3><i class="swatch" style="background: var(--str); height: 3px;"></i>Strassen</h3>
+              <p>Matriks dibagi empat kuadran <code>n/2</code> dengan 7 perkalian rekursif ditambah 18
+                penjumlahan matriks. Diselesaikan dengan <strong>metode pengubah variabel</strong> (<code>n = 2ᵏ</code>, <code>k = log₂ n</code>):</p>
+              <div class="eq">T(n) = 7·T(n/2) + c·n², &nbsp;T(1) = d<br/>S(k) = 7·S(k−1) + c·4ᵏ<br/>S(k) = (d + 4c/3)·7ᵏ − (4c/3)·4ᵏ<br/>T(n) = (d + 4c/3)·n^log₂7 − (4c/3)·n²<br/>⇒ Θ(n^log₂7) ≈ Θ(n^2.807)</div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <footer>
+      <span>Go net/http &middot; Chart.js &middot; data matriks dibangkitkan dengan seed tetap</span>
+      <span>Tugas Besar Analisis Kompleksitas Algoritma</span>
+    </footer>
+  </div>
+
+  <script>
+    const COLOR_ITER = "#24489c";
+    const COLOR_STR = "#b0441e";
+    const MONO = '"IBM Plex Mono", ui-monospace, Consolas, monospace';
+
+    let chartInstance = null;
+    let lastRows = [];
+    let chartScale = "linear";
+
+    const $ = (id) => document.getElementById(id);
+
+    function setSizes(val) {
+      $("sizesInput").value = val;
+      $("sizesInput").focus();
+    }
+
+    function setChartScale(scale) {
+      chartScale = scale;
+      $("btnScaleLinear").classList.toggle("active", scale === "linear");
+      $("btnScaleLog").classList.toggle("active", scale === "logarithmic");
+      rerenderLastChart();
+    }
+
+    function getSelectedAlgorithm() {
+      const checked = document.querySelector('input[name="algorithm"]:checked');
+      return checked ? checked.value : "both";
+    }
+
+    function showBanner(type, message) {
+      const el = $("statusBanner");
+      el.className = "notice show " + type;
+      el.textContent = message;
+    }
+
+    function setConn(state, text) {
+      $("conn").className = "conn " + state;
+      $("connText").textContent = text;
+    }
+
+    function parseSizes(raw) {
+      return raw
+        .split(",")
+        .map((s) => parseInt(s.trim(), 10))
+        .filter((n) => !Number.isNaN(n) && n > 0);
+    }
+
+    function fmt(val) {
+      if (val === null || val === undefined) return "—";
+      if (val >= 100) return val.toFixed(1);
+      if (val >= 1) return val.toFixed(3);
+      return val.toFixed(4);
+    }
+
+    function setBusy(btn, busy, label) {
+      btn.disabled = busy;
+      btn.firstElementChild.innerHTML = busy ? `<span class="spin"></span>&nbsp; ${label}` : label;
+    }
+
+    function rerenderLastChart() {
+      const sizes = parseSizes($("sizesInput").value);
+      const rows = lastRows.length
+        ? lastRows
+        : sizes.map((n) => ({ input_size: n, iterative_time_ms: null, recursive_time_ms: null }));
+      renderChart(rows);
+    }
+
+    async function checkBackendStatus() {
+      if (window.location.protocol === "file:") {
+        setConn("err", "dibuka sebagai file");
+        showBanner("error", "Halaman ini dibuka langsung dari file. Jalankan go run \"TUBES AKA.go\" lalu buka http://localhost:8080.");
+        return;
+      }
+      try {
+        const res = await fetch("/api/status");
+        const st = await res.json();
+        if (st.iterative_ready && st.recursive_ready) {
+          setConn("ok", "localhost:8080");
+        } else {
+          setConn("warn", "ada fungsi TODO");
+          showBanner("todo", "Server jalan, tapi multiplyIterative atau multiplyStrassen masih TODO di TUBES AKA.go.");
+        }
+      } catch (err) {
+        setConn("err", "server mati");
+        showBanner("error", "Tidak bisa menghubungi server. Jalankan go run \"TUBES AKA.go\" di terminal VS Code.");
+      }
+    }
+
+    async function runBenchmark() {
+      const btn = $("btnBenchmark");
+      const sizes = parseSizes($("sizesInput").value);
+      const algorithm = getSelectedAlgorithm();
+
+      if (sizes.length === 0) {
+        showBanner("error", "Isi minimal satu ukuran, misalnya 2, 4, 8.");
+        return;
+      }
+
+      setBusy(btn, true, "Mengukur…");
+      try {
+        const res = await fetch("/api/benchmark", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sizes, algorithm })
+        });
+        const data = await res.json();
+
+        lastRows = data.results || [];
+        renderBenchmarkTable(lastRows);
+        renderChart(lastRows);
+        updateReadout(lastRows);
+
+        if (data.status === "ok") {
+          $("statusBanner").className = "notice";
+        } else if (data.status === "todo" || data.status === "partial") {
+          showBanner("todo", data.message);
+        } else {
+          showBanner("error", data.message || "Benchmark gagal.");
+        }
+      } catch (err) {
+        showBanner("error", "Gagal menghubungi server: " + err.message);
+      } finally {
+        setBusy(btn, false, "Jalankan benchmark");
+      }
+    }
+
+    function updateReadout(rows) {
+      const last = rows.filter((r) => r.status !== "error").slice(-1)[0];
+      if (!last) return;
+      $("statSize").textContent = last.input_size + "×" + last.input_size;
+      $("statRisk").textContent = last.max_risk_score ? last.max_risk_score.toFixed(2) : "—";
+
+      const it = last.iterative_time_ms;
+      const st = last.recursive_time_ms;
+      if (it != null && st != null) {
+        const iterFaster = it <= st;
+        $("statFastest").textContent = iterFaster ? "Iteratif" : "Strassen";
+        $("statFastest").style.color = iterFaster ? COLOR_ITER : COLOR_STR;
+        const ratio = iterFaster ? st / Math.max(it, 1e-6) : it / Math.max(st, 1e-6);
+        $("statGap").textContent = ratio.toFixed(1) + "×";
+      } else {
+        $("statFastest").textContent = it != null ? "Iteratif" : st != null ? "Strassen" : "—";
+        $("statFastest").style.color = "";
+        $("statGap").textContent = "—";
+      }
+    }
+
+    function renderBenchmarkTable(rows) {
+      const tbody = $("resultTableBody");
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="empty">Belum ada data.</td></tr>';
+        return;
+      }
+
+      const ratios = rows.map((r) =>
+        r.iterative_time_ms != null && r.recursive_time_ms != null && r.iterative_time_ms > 0
+          ? r.recursive_time_ms / r.iterative_time_ms
+          : null
+      );
+      const maxRatio = Math.max(1, ...ratios.filter((x) => x != null));
+
+      tbody.innerHTML = rows.map((r, idx) => {
+        const ratio = ratios[idx];
+        const ratioHtml = ratio == null
+          ? "—"
+          : `<span class="ratio-cell"><span class="ratio-bar" style="width:${Math.max(2, (Math.log10(ratio + 1) / Math.log10(maxRatio + 1)) * 60)}px"></span>${ratio.toFixed(1)}×</span>`;
+
+        let st = '<span class="st ok">selesai</span>';
+        if (r.status === "todo" || r.status === "partial") st = '<span class="st todo">' + r.status + "</span>";
+        else if (r.status === "error") st = '<span class="st err">error</span>';
+
+        return `<tr title="${r.note || ""}">
+          <td>${r.input_size} × ${r.input_size}</td>
+          <td class="c-iter">${fmt(r.iterative_time_ms)}</td>
+          <td class="c-str">${fmt(r.recursive_time_ms)}</td>
+          <td>${ratioHtml}</td>
+          <td>${r.max_risk_score ? r.max_risk_score.toFixed(4) : "—"}</td>
+          <td>${st}</td>
+        </tr>`;
+      }).join("");
+    }
+
+    async function runSingleDetect() {
+      const btn = $("btnSingle");
+      const size = parseInt($("singleSizeInput").value, 10) || 4;
+      let algorithm = getSelectedAlgorithm();
+      if (algorithm === "both") algorithm = "iterative";
+
+      setBusy(btn, true, "Menghitung…");
+      try {
+        const res = await fetch("/api/detect", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ matrix_size: size, algorithm })
+        });
+        const data = await res.json();
+        const summary = $("singleSummary");
+        const preview = $("matrixPreview");
+
+        if (data.status === "ok") {
+          $("statSize").textContent = data.matrix_size + "×" + data.matrix_size;
+          $("statRisk").textContent = data.max_risk_score.toFixed(2);
+          summary.className = "matrix-meta";
+          summary.textContent =
+            `${data.algorithm === "iterative" ? "iteratif" : "strassen"} · ${data.matrix_size}×${data.matrix_size} · ${data.execution_time} · skor maks ${data.max_risk_score}`;
+          preview.innerHTML = data.result
+            ? renderHeatmap(data.result, data.max_risk_score)
+            : '<p class="matrix-note">Ukuran di atas 12×12 tidak ditampilkan supaya tetap terbaca.</p>';
+          $("matriks").scrollIntoView({ behavior: "smooth", block: "start" });
+        } else if (data.status === "todo") {
+          showBanner("todo", data.note);
+        } else {
+          showBanner("error", data.note || "Perhitungan gagal.");
+        }
+      } catch (err) {
+        showBanner("error", "Gagal menghubungi server: " + err.message);
+      } finally {
+        setBusy(btn, false, "Hitung C = A × B");
+      }
+    }
+
+    function renderHeatmap(matrix, maxVal) {
+      const n = matrix.length;
+      const flat = matrix.flat();
+      const minVal = Math.min(...flat);
+      const span = Math.max(maxVal - minVal, 1e-9);
+
+      const cells = flat.map((v) => {
+        const t = (v - minVal) / span;
+        const alpha = (0.05 + t * 0.8).toFixed(3);
+        const color = t > 0.62 ? "#fff" : "var(--ink)";
+        return `<div style="background: rgba(176, 68, 30, ${alpha}); color: ${color};">${v.toFixed(2)}</div>`;
+      }).join("");
+
+      return `
+        <div class="matrix-wrap">
+          <div class="matrix-grid" style="grid-template-columns: repeat(${n}, auto);">${cells}</div>
+        </div>
+        <div class="scale"><span>${minVal.toFixed(2)}</span><span class="scale-bar"></span><span>${maxVal.toFixed(2)}</span></div>
+      `;
+    }
+
+    function renderChart(rows) {
+      const canvas = $("runtimeChart");
+      const overlay = $("chartOverlay");
+      const showTheory = $("toggleTheoryCurve").checked;
+
+      const labels = rows.map((r) => String(r.input_size));
+      const safe = (v) => (v == null ? null : chartScale === "logarithmic" ? Math.max(v, 0.0001) : v);
+      const iterData = rows.map((r) => safe(r.iterative_time_ms));
+      const recData = rows.map((r) => safe(r.recursive_time_ms));
+      const hasData = iterData.some((v) => v != null) || recData.some((v) => v != null);
+
+      overlay.style.display = hasData || showTheory ? "none" : "flex";
+
+      const datasets = [
+        {
+          label: "Iteratif",
+          data: iterData,
+          borderColor: COLOR_ITER,
+          backgroundColor: COLOR_ITER,
+          borderWidth: 1.75,
+          pointRadius: 3.5,
+          pointStyle: "circle",
+          tension: 0,
+          spanGaps: true
+        },
+        {
+          label: "Strassen",
+          data: recData,
+          borderColor: COLOR_STR,
+          backgroundColor: COLOR_STR,
+          borderWidth: 1.75,
+          pointRadius: 4,
+          pointStyle: "rect",
+          tension: 0,
+          spanGaps: true
+        }
+      ];
+
+      if (showTheory) {
+        datasets.push(
+          {
+            label: "n³ (teoritis)",
+            data: rows.map((r) => safe(Math.pow(r.input_size, 3) / 50000)),
+            borderColor: "rgba(36, 72, 156, 0.45)",
+            borderDash: [4, 4],
+            borderWidth: 1.25,
+            pointRadius: 0
+          },
+          {
+            label: "n^2.807 (teoritis)",
+            data: rows.map((r) => safe(Math.pow(r.input_size, Math.log2(7)) / 50000)),
+            borderColor: "rgba(176, 68, 30, 0.45)",
+            borderDash: [4, 4],
+            borderWidth: 1.25,
+            pointRadius: 0
+          }
+        );
+      }
+
+      if (typeof Chart === "undefined") {
+        drawFallbackCanvas(canvas, labels, datasets);
+        return;
+      }
+
+      if (chartInstance) chartInstance.destroy();
+      chartInstance = new Chart(canvas.getContext("2d"), {
+        type: "line",
+        data: { labels, datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: { duration: 350 },
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: "#17191e",
+              titleFont: { family: MONO, size: 12 },
+              bodyFont: { family: MONO, size: 12 },
+              padding: 10,
+              cornerRadius: 2,
+              displayColors: true,
+              boxWidth: 8,
+              boxHeight: 8,
+              callbacks: {
+                title: (items) => "n = " + items[0].label,
+                label: (item) => ` ${item.dataset.label}: ${fmt(item.parsed.y)} ms`
+              }
+            }
+          },
+          scales: {
+            x: {
+              title: { display: true, text: "ukuran matriks n", color: "#767983", font: { family: MONO, size: 11 } },
+              ticks: { color: "#3c3f47", font: { family: MONO, size: 11 } },
+              grid: { display: false },
+              border: { color: "#17191e" }
+            },
+            y: {
+              type: chartScale,
+              beginAtZero: chartScale === "linear",
+              title: { display: true, text: chartScale === "logarithmic" ? "ms (log)" : "ms", color: "#767983", font: { family: MONO, size: 11 } },
+              ticks: { color: "#3c3f47", font: { family: MONO, size: 11 } },
+              grid: { color: "rgba(23, 25, 30, 0.07)" },
+              border: { display: false }
+            }
+          }
+        }
+      });
+    }
+
+    // Cadangan bila Chart.js gagal dimuat (offline)
+    function drawFallbackCanvas(canvas, labels, datasets) {
+      const ctx = canvas.getContext("2d");
+      const w = (canvas.width = Math.max(canvas.parentElement.clientWidth - 28, 300));
+      const h = (canvas.height = 310);
+      ctx.clearRect(0, 0, w, h);
+
+      const vals = datasets.flatMap((d) => d.data || []).filter((v) => v != null);
+      const maxVal = vals.length ? Math.max(...vals, 0.0001) : 1;
+      const pL = 52, pR = 12, pT = 12, pB = 32;
+      const pw = w - pL - pR, ph = h - pT - pB;
+
+      ctx.font = "11px Consolas, monospace";
+      ctx.fillStyle = "#3c3f47";
+      ctx.textAlign = "right";
+      for (let t = 0; t <= 4; t++) {
+        const y = pT + ph - (t / 4) * ph;
+        ctx.strokeStyle = "rgba(23,25,30,0.07)";
+        ctx.beginPath(); ctx.moveTo(pL, y); ctx.lineTo(w - pR, y); ctx.stroke();
+        ctx.fillText(((t / 4) * maxVal).toFixed(2), pL - 6, y + 4);
+      }
+      ctx.strokeStyle = "#17191e";
+      ctx.beginPath(); ctx.moveTo(pL, pT + ph); ctx.lineTo(w - pR, pT + ph); ctx.stroke();
+
+      ctx.textAlign = "center";
+      const xAt = (i) => pL + (labels.length > 1 ? (i / (labels.length - 1)) * pw : pw / 2);
+      labels.forEach((l, i) => ctx.fillText(l, xAt(i), h - 12));
+
+      datasets.forEach((ds) => {
+        ctx.save();
+        ctx.strokeStyle = ds.borderColor;
+        ctx.lineWidth = ds.borderWidth || 1.5;
+        if (ds.borderDash) ctx.setLineDash(ds.borderDash);
+        ctx.beginPath();
+        let started = false;
+        (ds.data || []).forEach((v, i) => {
+          if (v == null) return;
+          const x = xAt(i), y = pT + ph - (v / maxVal) * ph;
+          if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        ctx.restore();
+      });
+    }
+
+    // TODO (Mahasiswa): lengkapi fungsi ini supaya isi tabel bisa diunduh sebagai file .csv
+    // (berguna untuk dimasukkan ke laporan). Ambil data dari variabel lastRows.
+    function exportToCSVTodo() {
+      showBanner("todo", "Ekspor CSV belum dibuat. Lengkapi fungsi exportToCSVTodo() di templates/index.html.");
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        e.preventDefault();
+        runBenchmark();
+      }
+    });
+
+    window.addEventListener("DOMContentLoaded", () => {
+      checkBackendStatus();
+      rerenderLastChart();
+    });
+  </script>
+</body>
+</html>
